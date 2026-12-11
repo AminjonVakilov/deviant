@@ -1,14 +1,16 @@
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import RedirectResponse, FileResponse
+from fastapi.responses import RedirectResponse, FileResponse, StreamingResponse
 from pydantic import BaseModel, HttpUrl
+import io
 import string
 import secrets
+import qrcode
 from database import get_connection, init_db
 
 app = FastAPI()
 init_db()
 
-RESERVED_CODES = {"links", "add", "docs", "openapi.json", "redoc"}
+RESERVED_CODES = {"links", "add", "docs", "openapi.json", "redoc", "qr"}
 
 
 class LinkItem(BaseModel):
@@ -21,13 +23,11 @@ def generate_code(length: int = 6) -> str:
     return "".join(secrets.choice(chars) for _ in range(length))
 
 
-# Главная страница
 @app.get("/")
 def main_page():
     return FileResponse("index.html")
 
 
-# Список всех ссылок
 @app.get("/links")
 def list_machine(request: Request):
     base_url = str(request.base_url).rstrip("/")
@@ -44,7 +44,6 @@ def list_machine(request: Request):
     return result
 
 
-# Создание короткой ссылки
 @app.post("/add")
 def add_link(item: LinkItem, request: Request):
     base_url = str(request.base_url).rstrip("/")
@@ -79,7 +78,6 @@ def add_link(item: LinkItem, request: Request):
         }
 
 
-# Удаление ссылки
 @app.delete("/links/{code}")
 def link_delete(code: str):
     with get_connection() as conn:
@@ -92,7 +90,23 @@ def link_delete(code: str):
     return {"deleted": code}
 
 
-# Редирект и счётчик кликов (всегда в самом низу, чтобы не перехватывать /links и /add)
+@app.get("/qr/{code}")
+def get_qr(code: str, request: Request):
+    with get_connection() as conn:
+        exists = conn.execute("SELECT 1 FROM links WHERE code = %s", (code,)).fetchone()
+    if not exists:
+        raise HTTPException(status_code=404, detail="Link not found")
+
+    short_url = f"{str(request.base_url).rstrip('/')}/{code}"
+    img = qrcode.make(short_url)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    buf.seek(0)
+
+    return StreamingResponse(buf, media_type="image/png")
+
+
 @app.get("/{code}")
 def say_code(code: str):
     with get_connection() as conn:

@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>DEVIANT — Link Shortener</title>
-  <!-- Custom DEVIANT Favicon -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3Cmask id='m'%3E%3Crect width='64' height='64' fill='white'/%3E%3Cpath d='M33 17L24 33h7l-2 14 11-17h-7l2-13z' fill='black'/%3E%3C/mask%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='%23121216'/%3E%3Cpath d='M18 14h15c11 0 18 7 18 18s-7 18-18 18H18V14z' fill='%23bef264' mask='url(%23m)'/%3E%3C/svg%3E" />
   <style>
     :root {
@@ -32,7 +31,6 @@
       flex-direction: column;
     }
 
-    /* TOP DARK SECTION */
     .top-zone {
       background: var(--dark-bg);
       background-image: radial-gradient(circle at 80% 0%, rgba(190, 242, 100, 0.12), transparent 45%);
@@ -148,7 +146,7 @@
       box-shadow: 0 0 0 3px rgba(190, 242, 100, 0.18);
     }
 
-    button {
+    button, .btn-link {
       border: none;
       border-radius: 10px;
       padding: 14px 24px;
@@ -156,9 +154,13 @@
       font-weight: 800;
       cursor: pointer;
       transition: all 0.15s ease;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
     }
 
-    button:active { transform: scale(0.97); }
+    button:active, .btn-link:active { transform: scale(0.97); }
 
     .btn-lime {
       background: var(--lime);
@@ -179,7 +181,6 @@
     .status.error { color: #fb7185; }
     .status.ok { color: var(--lime); }
 
-    /* BOTTOM LIGHT SECTION */
     .bottom-zone {
       flex: 1;
       padding: 0 20px 48px;
@@ -268,7 +269,7 @@
     .orig-url {
       color: var(--ink-muted);
       font-weight: 500;
-      max-width: 300px;
+      max-width: 280px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -334,7 +335,6 @@
       font-weight: 500;
     }
 
-    /* HIGH-CONTRAST MODAL */
     .modal-overlay {
       position: fixed;
       inset: 0;
@@ -411,7 +411,44 @@
     .modal-desc {
       color: var(--ink-muted);
       font-size: 14px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
+    }
+
+    .qr-box {
+      background: var(--light-bg);
+      border: 1px solid var(--light-border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 16px;
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .qr-box img {
+      width: 164px;
+      height: 164px;
+      border-radius: 8px;
+      background: #ffffff;
+      padding: 6px;
+      border: 1px solid var(--light-border);
+    }
+
+    .qr-download {
+      background: #ffffff;
+      border: 1px solid #d4d4d8;
+      color: var(--ink);
+      padding: 7px 14px;
+      font-size: 12px;
+      font-weight: 700;
+      border-radius: 8px;
+    }
+
+    .qr-download:hover {
+      background: var(--dark-bg);
+      border-color: var(--dark-bg);
+      color: #ffffff;
     }
 
     .modal-link-row {
@@ -448,7 +485,6 @@
 </head>
 <body>
 
-  <!-- DARK HERO + INPUT -->
   <div class="top-zone">
     <div class="container">
       <div class="navbar">
@@ -483,7 +519,6 @@
     </div>
   </div>
 
-  <!-- LIGHT TABLE ZONE -->
   <div class="bottom-zone">
     <div class="container">
       <div class="light-card">
@@ -507,13 +542,16 @@
     </div>
   </div>
 
-  <!-- HIGH-CONTRAST MODAL -->
   <div id="successModal" class="modal-overlay" onclick="handleOverlayClick(event)">
     <div class="modal-box">
       <button class="modal-close" onclick="closeModal()" aria-label="Close">&times;</button>
       <div class="modal-icon">&#10003;</div>
-      <div class="modal-title">Link Forged!</div>
-      <div class="modal-desc">Your Deviant short link is live and ready</div>
+      <div class="modal-title" id="modalTitle">Link Forged!</div>
+      <div class="modal-desc" id="modalDesc">Your Deviant short link is live and ready</div>
+      <div class="qr-box">
+        <img id="modalQrImg" src="" alt="QR Code" />
+        <a id="modalQrDownload" class="btn-link qr-download" href="#" download="qr.png">Download PNG</a>
+      </div>
       <div class="modal-link-row">
         <a id="modalShortLink" href="#" target="_blank" onclick="setTimeout(loadLinks, 400)"></a>
         <button id="modalCopyBtn" class="btn-lime">Copy</button>
@@ -527,15 +565,25 @@
     const emptyState = document.getElementById("emptyState");
     const totalBadge = document.getElementById("totalBadge");
     const successModal = document.getElementById("successModal");
+    const modalTitle = document.getElementById("modalTitle");
+    const modalDesc = document.getElementById("modalDesc");
     const modalShortLink = document.getElementById("modalShortLink");
     const modalCopyBtn = document.getElementById("modalCopyBtn");
+    const modalQrImg = document.getElementById("modalQrImg");
+    const modalQrDownload = document.getElementById("modalQrDownload");
 
     function showStatus(msg, isError = false) {
       statusEl.textContent = msg;
       statusEl.className = "status " + (isError ? "error" : "ok");
     }
 
-    function openModal(shortUrl) {
+    function openModal(shortUrl, code, isQrOnly = false) {
+      const qrUrl = `/qr/${encodeURIComponent(code)}`;
+      modalTitle.textContent = isQrOnly ? "QR Code Ready" : "Link Forged!";
+      modalDesc.textContent = isQrOnly ? "Scan or download the QR code for your link" : "Your Deviant short link is live and ready";
+      modalQrImg.src = qrUrl;
+      modalQrDownload.href = qrUrl;
+      modalQrDownload.download = `${code}-qr.png`;
       modalShortLink.href = shortUrl;
       modalShortLink.textContent = shortUrl;
       modalCopyBtn.textContent = "Copy";
@@ -579,6 +627,7 @@
           <td><span class="badge">${item.clicks}</span></td>
           <td>
             <div class="actions">
+              <button class="btn-copy" onclick="openModal('${item.short_url}', '${item.short_code}', true)">QR</button>
               <button class="btn-copy" onclick="copyLink('${item.short_url}', this)">Copy</button>
               <button class="btn-delete" onclick="deleteLink('${item.short_code}')">Delete</button>
             </div>
@@ -609,7 +658,7 @@
 
       document.getElementById("urlInput").value = "";
       document.getElementById("codeInput").value = "";
-      openModal(data.short_url);
+      openModal(data.short_url, data.short_code, false);
       loadLinks();
     });
 
