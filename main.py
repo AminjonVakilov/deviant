@@ -11,7 +11,7 @@ from database import get_connection, init_db
 app = FastAPI()
 init_db()
 
-RESERVED_CODES = {"add", "docs", "openapi.json", "redoc", "qr", "stats", "admin"}
+RESERVED_CODES = {"add", "docs", "openapi.json", "redoc", "qr", "stats"}
 
 
 class LinkItem(BaseModel):
@@ -121,24 +121,6 @@ def get_qr(code: str, request: Request):
     buf.seek(0)
 
     return StreamingResponse(buf, media_type="image/png")
-
-@app.get("/admin/db")
-def inspect_db(key: str = ""):
-    if key != "deviant2026":
-        raise HTTPException(status_code=403, detail="Forbidden")
-    with get_connection() as conn:
-        rows = conn.execute(
-            "SELECT code, url, clicks, expires_at FROM links ORDER BY expires_at DESC"
-        ).fetchall()
-    return [
-        {
-            "code": r[0],
-            "url": r[1],
-            "clicks": r[2],
-            "expires_at": r[3].isoformat(),
-        }
-        for r in rows
-    ]
 
 
 @app.get("/{code}")
