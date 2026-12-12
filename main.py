@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import RedirectResponse, FileResponse, StreamingResponse
 from pydantic import BaseModel, HttpUrl
@@ -10,7 +11,7 @@ from database import get_connection, init_db
 app = FastAPI()
 init_db()
 
-RESERVED_CODES = {"links", "add", "docs", "openapi.json", "redoc", "qr"}
+RESERVED_CODES = {"add", "docs", "openapi.json", "redoc", "qr", "stats"}
 
 
 class LinkItem(BaseModel):
@@ -28,25 +29,10 @@ def main_page():
     return FileResponse("index.html")
 
 
-@app.get("/links")
-def list_machine(request: Request):
-    base_url = str(request.base_url).rstrip("/")
-    result = []
-    with get_connection() as conn:
-        rows = conn.execute("SELECT code, url, clicks FROM links").fetchall()
-    for code, url, clicks in rows:
-        result.append({
-            "short_url": f"{base_url}/{code}",
-            "short_code": code,
-            "original_url": url,
-            "clicks": clicks,
-        })
-    return result
-
-
 @app.post("/add")
 def add_link(item: LinkItem, request: Request):
     base_url = str(request.base_url).rstrip("/")
+    now = datetime.now(timezone.utc)
     with get_connection() as conn:
         if item.custom_code and item.custom_code.strip():
             code = item.custom_code.strip()
@@ -54,48 +40,78 @@ def add_link(item: LinkItem, request: Request):
                 raise HTTPException(status_code=400, detail="This code is reserved")
         else:
             row = conn.execute(
-                "SELECT code, url FROM links WHERE url=%s", (str(item.url),)
+                "SELECT code, url, expires_at FROM links WHERE url=%s AND expires_at > %s",
+                (str(item.url), now),
             ).fetchone()
             if row:
                 return {
                     "short_code": row[0],
                     "short_url": f"{base_url}/{row[0]}",
                     "original_url": row[1],
+                    "expires_at": row[2].isoformat(),
                 }
             code = generate_code()
 
-        exists = conn.execute("SELECT 1 FROM links WHERE code=%s", (code,)).fetchone()
-        if exists:
-            raise HTTPException(status_code=400, detail="Code already exists")
+        existing = conn.execute(
+            "SELECT expires_at FROM links WHERE code=%s", (code,)
+        ).fetchone()
+        if existing:
+            if existing[0] > now:
+                raise HTTPException(status_code=400, detail="Code already exists")
+            conn.execute("DELETE FROM links WHERE code=%s", (code,))
 
-        conn.execute(
-            "INSERT INTO links (code, url) VALUES (%s, %s)", (code, str(item.url))
-        )
+        row = conn.execute(
+            """
+            INSERT INTO links (code, url, expires_at)
+            VALUES (%s, %s, NOW() + INTERVAL '30 days')
+            RETURNING expires_at
+            """,
+            (code, str(item.url)),
+        ).fetchone()
         return {
             "short_code": code,
             "short_url": f"{base_url}/{code}",
             "original_url": str(item.url),
+            "expires_at": row[0].isoformat(),
         }
 
 
-@app.delete("/links/{code}")
-def link_delete(code: str):
+@app.get("/stats/{code}")
+def get_stats(code: str, request: Request):
+    base_url = str(request.base_url).rstrip("/")
+    now = datetime.now(timezone.utc)
     with get_connection() as conn:
         row = conn.execute(
-            "DELETE FROM links WHERE code=%s RETURNING code",
+            "SELECT url, clicks, expires_at FROM links WHERE code = %s",
             (code,),
         ).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Link not found")
-    return {"deleted": code}
+        if row[2] <= now:
+            conn.execute("DELETE FROM links WHERE code = %s", (code,))
+            raise HTTPException(status_code=410, detail="Link has expired")
+
+    return {
+        "short_code": code,
+        "short_url": f"{base_url}/{code}",
+        "original_url": row[0],
+        "clicks": row[1],
+        "expires_at": row[2].isoformat(),
+    }
 
 
 @app.get("/qr/{code}")
 def get_qr(code: str, request: Request):
+    now = datetime.now(timezone.utc)
     with get_connection() as conn:
-        exists = conn.execute("SELECT 1 FROM links WHERE code = %s", (code,)).fetchone()
-    if not exists:
-        raise HTTPException(status_code=404, detail="Link not found")
+        row = conn.execute(
+            "SELECT expires_at FROM links WHERE code = %s", (code,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Link not found")
+        if row[0] <= now:
+            conn.execute("DELETE FROM links WHERE code = %s", (code,))
+            raise HTTPException(status_code=410, detail="Link has expired")
 
     short_url = f"{str(request.base_url).rstrip('/')}/{code}"
     img = qrcode.make(short_url)
@@ -109,11 +125,17 @@ def get_qr(code: str, request: Request):
 
 @app.get("/{code}")
 def say_code(code: str):
+    now = datetime.now(timezone.utc)
     with get_connection() as conn:
         row = conn.execute(
-            "UPDATE links SET clicks = clicks + 1 WHERE code = %s RETURNING url",
+            "SELECT url, expires_at FROM links WHERE code = %s",
             (code,),
         ).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Link not found")
+        if not row:
+            raise HTTPException(status_code=404, detail="Link not found")
+        if row[1] <= now:
+            conn.execute("DELETE FROM links WHERE code = %s", (code,))
+            raise HTTPException(status_code=410, detail="Link has expired")
+
+        conn.execute("UPDATE links SET clicks = clicks + 1 WHERE code = %s", (code,))
     return RedirectResponse(url=row[0])

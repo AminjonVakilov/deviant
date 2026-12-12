@@ -17,7 +17,6 @@
       --ink-muted: #52525b;
       --lime: #bef264;
       --lime-hover: #a3e635;
-      --danger: #e11d48;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -29,6 +28,7 @@
       min-height: 100vh;
       display: flex;
       flex-direction: column;
+      overflow-x: hidden;
     }
 
     .top-zone {
@@ -123,9 +123,11 @@
 
     @media (max-width: 680px) {
       .form-grid { grid-template-columns: 1fr; }
+      .hero-title { font-size: 30px; }
     }
 
     input {
+      width: 100%;
       background: #09090b;
       border: 1px solid #27272a;
       border-radius: 10px;
@@ -193,6 +195,7 @@
       border-radius: 18px;
       padding: 24px 26px;
       box-shadow: 0 12px 30px rgba(9, 9, 11, 0.06);
+      overflow: hidden;
     }
 
     .table-head-bar {
@@ -210,13 +213,10 @@
       color: var(--ink);
     }
 
-    .count-pill {
+    .privacy-note {
       font-size: 12px;
-      font-weight: 700;
-      background: var(--dark-bg);
-      color: #ffffff;
-      padding: 3px 10px;
-      border-radius: 999px;
+      font-weight: 600;
+      color: var(--ink-muted);
     }
 
     table {
@@ -269,10 +269,17 @@
     .orig-url {
       color: var(--ink-muted);
       font-weight: 500;
-      max-width: 280px;
+      max-width: 260px;
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
+    }
+
+    .expiry-text {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      white-space: nowrap;
     }
 
     .badge {
@@ -311,26 +318,91 @@
       color: #ffffff;
     }
 
-    .btn-delete {
-      background: #fff1f2;
-      border: 1px solid #fecdd3;
-      color: var(--danger);
-      padding: 7px 14px;
-      font-size: 12px;
-      font-weight: 700;
-      border-radius: 8px;
-    }
+    @media (max-width: 640px) {
+      .top-zone { padding: 24px 14px 52px; }
+      .bottom-zone { padding: 0 14px 36px; }
+      .light-card { padding: 18px 16px; }
 
-    .btn-delete:hover {
-      background: var(--danger);
-      border-color: var(--danger);
-      color: #ffffff;
+      table, tbody, tr, td {
+        display: block;
+        width: 100%;
+      }
+
+      thead {
+        display: none;
+      }
+
+      tbody tr {
+        position: relative;
+        padding: 14px 0;
+        border-bottom: 1px solid var(--light-border);
+      }
+
+      tbody tr:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+      }
+
+      tbody tr:first-child {
+        padding-top: 4px;
+      }
+
+      td {
+        padding: 0;
+        border: none;
+      }
+
+      td.cell-code {
+        padding-right: 76px;
+        margin-bottom: 6px;
+      }
+
+      td.orig-url {
+        max-width: 100%;
+        font-size: 13px;
+        margin-bottom: 6px;
+      }
+
+      td.cell-expiry {
+        margin-bottom: 12px;
+      }
+
+      td.cell-clicks {
+        position: absolute;
+        top: 14px;
+        right: 0;
+        width: auto;
+      }
+
+      tbody tr:first-child td.cell-clicks {
+        top: 4px;
+      }
+
+      td.cell-clicks .badge::after {
+        content: " clicks";
+        font-weight: 600;
+        color: var(--ink-muted);
+        margin-left: 4px;
+        font-size: 11px;
+      }
+
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        width: 100%;
+      }
+
+      .actions button {
+        width: 100%;
+        padding: 9px 10px;
+      }
     }
 
     .empty {
       text-align: center;
       color: var(--ink-muted);
-      padding: 36px 0;
+      padding: 32px 0;
       font-size: 14px;
       font-weight: 500;
     }
@@ -502,11 +574,11 @@
           </span>
           DEVIANT
         </div>
-        <span class="env-tag">URL Engine</span>
+        <span class="env-tag">30-Day TTL</span>
       </div>
 
       <h1 class="hero-title">Break long links into <span>sharp</span> aliases.</h1>
-      <p class="hero-sub">Create custom short URLs and monitor real-time click analytics.</p>
+      <p class="hero-sub">Private short URLs with QR codes. Each link stays active for 30 days.</p>
 
       <div class="form-box">
         <form id="addForm" class="form-grid">
@@ -523,21 +595,22 @@
     <div class="container">
       <div class="light-card">
         <div class="table-head-bar">
-          <span class="table-title">Active Links</span>
-          <span id="totalBadge" class="count-pill">0</span>
+          <span class="table-title">Your Session Links</span>
+          <span class="privacy-note">Visible only on this device</span>
         </div>
         <table>
           <thead>
             <tr>
               <th>Short Link</th>
               <th>Destination</th>
+              <th>Expires</th>
               <th>Clicks</th>
               <th style="text-align: right;">Actions</th>
             </tr>
           </thead>
           <tbody id="linksBody"></tbody>
         </table>
-        <div id="emptyState" class="empty" style="display: none;">No links forged yet</div>
+        <div id="emptyState" class="empty" style="display: none;">Shorten a link above — your personal history will appear here</div>
       </div>
     </div>
   </div>
@@ -547,23 +620,23 @@
       <button class="modal-close" onclick="closeModal()" aria-label="Close">&times;</button>
       <div class="modal-icon">&#10003;</div>
       <div class="modal-title" id="modalTitle">Link Forged!</div>
-      <div class="modal-desc" id="modalDesc">Your Deviant short link is live and ready</div>
+      <div class="modal-desc" id="modalDesc">Active for 30 days</div>
       <div class="qr-box">
         <img id="modalQrImg" src="" alt="QR Code" />
         <a id="modalQrDownload" class="btn-link qr-download" href="#" download="qr.png">Download PNG</a>
       </div>
       <div class="modal-link-row">
-        <a id="modalShortLink" href="#" target="_blank" onclick="setTimeout(loadLinks, 400)"></a>
+        <a id="modalShortLink" href="#" target="_blank" onclick="setTimeout(loadMyLinks, 400)"></a>
         <button id="modalCopyBtn" class="btn-lime">Copy</button>
       </div>
     </div>
   </div>
 
   <script>
+    const STORAGE_KEY = "deviant_my_codes";
     const statusEl = document.getElementById("status");
     const linksBody = document.getElementById("linksBody");
     const emptyState = document.getElementById("emptyState");
-    const totalBadge = document.getElementById("totalBadge");
     const successModal = document.getElementById("successModal");
     const modalTitle = document.getElementById("modalTitle");
     const modalDesc = document.getElementById("modalDesc");
@@ -571,6 +644,26 @@
     const modalCopyBtn = document.getElementById("modalCopyBtn");
     const modalQrImg = document.getElementById("modalQrImg");
     const modalQrDownload = document.getElementById("modalQrDownload");
+
+    function getSavedCodes() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+      } catch {
+        return [];
+      }
+    }
+
+    function saveCode(code) {
+      const list = getSavedCodes().filter(c => c !== code);
+      list.unshift(code);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(list.slice(0, 25)));
+    }
+
+    function formatExpiry(isoStr) {
+      const diffMs = new Date(isoStr) - new Date();
+      const days = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+      return `${days}d left`;
+    }
 
     function showStatus(msg, isError = false) {
       statusEl.textContent = msg;
@@ -580,7 +673,7 @@
     function openModal(shortUrl, code, isQrOnly = false) {
       const qrUrl = `/qr/${encodeURIComponent(code)}`;
       modalTitle.textContent = isQrOnly ? "QR Code Ready" : "Link Forged!";
-      modalDesc.textContent = isQrOnly ? "Scan or download the QR code for your link" : "Your Deviant short link is live and ready";
+      modalDesc.textContent = isQrOnly ? "Scan or download the QR code" : "Active for 30 days";
       modalQrImg.src = qrUrl;
       modalQrDownload.href = qrUrl;
       modalQrDownload.download = `${code}-qr.png`;
@@ -603,33 +696,46 @@
       if (e.key === "Escape") closeModal();
     });
 
-    async function loadLinks() {
-      const res = await fetch("/links");
-      const data = await res.json();
-
-      totalBadge.textContent = data.length;
+    async function loadMyLinks() {
+      const codes = getSavedCodes();
       linksBody.innerHTML = "";
-      if (data.length === 0) {
+      if (codes.length === 0) {
+        emptyState.style.display = "block";
+        return;
+      }
+
+      const results = await Promise.all(
+        codes.map(async (code) => {
+          const res = await fetch(`/stats/${encodeURIComponent(code)}`);
+          if (!res.ok) return null;
+          return await res.json();
+        })
+      );
+
+      const valid = results.filter(Boolean);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(valid.map(item => item.short_code)));
+
+      if (valid.length === 0) {
         emptyState.style.display = "block";
         return;
       }
       emptyState.style.display = "none";
 
-      data.forEach(item => {
+      valid.forEach(item => {
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td>
-            <a class="short-link" href="${item.short_url}" target="_blank" onclick="setTimeout(loadLinks, 400)">
+          <td class="cell-code">
+            <a class="short-link" href="${item.short_url}" target="_blank" onclick="setTimeout(loadMyLinks, 400)">
               ${item.short_code}
             </a>
           </td>
           <td class="orig-url" title="${item.original_url}">${item.original_url}</td>
-          <td><span class="badge">${item.clicks}</span></td>
-          <td>
+          <td class="cell-expiry"><span class="expiry-text">${formatExpiry(item.expires_at)}</span></td>
+          <td class="cell-clicks"><span class="badge">${item.clicks}</span></td>
+          <td class="cell-actions">
             <div class="actions">
               <button class="btn-copy" onclick="openModal('${item.short_url}', '${item.short_code}', true)">QR</button>
               <button class="btn-copy" onclick="copyLink('${item.short_url}', this)">Copy</button>
-              <button class="btn-delete" onclick="deleteLink('${item.short_code}')">Delete</button>
             </div>
           </td>
         `;
@@ -656,19 +762,12 @@
         return;
       }
 
+      saveCode(data.short_code);
       document.getElementById("urlInput").value = "";
       document.getElementById("codeInput").value = "";
       openModal(data.short_url, data.short_code, false);
-      loadLinks();
+      loadMyLinks();
     });
-
-    async function deleteLink(code) {
-      const res = await fetch(`/links/${encodeURIComponent(code)}`, { method: "DELETE" });
-      if (res.ok) {
-        showStatus(`Link ${code} deleted`);
-        loadLinks();
-      }
-    }
 
     function copyLink(url, btn) {
       navigator.clipboard.writeText(url);
@@ -677,7 +776,7 @@
       setTimeout(() => btn.textContent = old, 1200);
     }
 
-    loadLinks();
+    loadMyLinks();
   </script>
 </body>
 </html>
